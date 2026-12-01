@@ -579,7 +579,7 @@ class ldarray(np.ndarray):
 
     def sel(self, **keys):
         return self[keys]
-    
+
 
     def __getitem__(self, key):
         # called whenever array is indexed
@@ -891,6 +891,20 @@ class ldarray(np.ndarray):
 
         else:
             return tuple(np_index)
+
+
+    def expand(self, **kwargs):
+        """
+        Add new dimension with coordinates. Data will be broadcasted across the new dimensions.
+        """
+
+        new_coords = dict(**self.coords, **kwargs)
+        new_shape = self.shape + tuple(len(np.atleast_1d(v)) for v in kwargs.values())
+
+        dim_b = (Ellipsis,) + tuple([None] * len(kwargs))
+        new_data = np.broadcast_to(self[dim_b], new_shape).copy()
+
+        return ldarray(new_data, coords=new_coords, attrs=self.attrs)
 
 
     def save(self, filepath: str):
