@@ -1259,7 +1259,7 @@ class ldarray(np.ndarray):
             data_interp = interp_func_mag(interp_pos) * (phasor / np.abs(phasor))
 
         interp_data = ldarray(
-            data_interp.reshape(*[len(v) for v in interp_coords.values()], *data.shape[1:]),
+            data_interp.reshape(*[len(np.atleast_1d(v)) for v in interp_coords.values()], *data.shape[1:]),
             coords = dict(
                 **interp_coords, **{k: v for k, v in self.coords.items() if k not in (*interp_keys, "".join(interp_keys))}
             )
