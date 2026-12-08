@@ -657,7 +657,7 @@ class ldarray(np.ndarray):
             # use idx to index each array of dimension labels in ndim
             for i, (k,v) in enumerate(self.coords.items()):
                 # numpy removes the dimension if indexed with a integer, so remove it from the dimension label dictionary.
-                if isinstance(idx[i], int):
+                if isinstance(idx[i], (int, np.integer)):
                     ncoords.pop(k)
 
                 else:
