@@ -7,6 +7,7 @@ from copy import deepcopy as dcopy
 import datetime
 from typing import TYPE_CHECKING, Callable
 from itertools import product
+import warnings
 
 from np_struct import utils
 
@@ -84,7 +85,9 @@ class Coords(OrderedDict):
         self.idx_handlers = kwargs.pop('idx_handlers', {})
 
         # Call OrderedDict __init__ to create dictionary of values, calls __setitem__ with each entry
+        self._locked = False
         super().__init__(**kwargs)
+        self._locked = True
 
             
     def set_precision(self, **kwargs):
@@ -177,8 +180,22 @@ class Coords(OrderedDict):
             idx_precision=idx_precision
         )
 
+    def lock(self):
+        """
+        Prevent coordinate lengths or dtypes from being modified
+        """
+
+        self._locked = True
+
+    def unlock(self):
+        """
+        Allow modifications to coordinate lengths or dtypes
+        """
+
+        self._locked = False
+
     def __setitem__(self, k, v):
-        # adds new values to the dictionary
+        """ add or update values in the dictionary """
     
         # cast as list
         v = [v] if isinstance(v, (str, int, float)) else v
@@ -187,6 +204,17 @@ class Coords(OrderedDict):
         f64 = np.dtype(np.float64)
         f32 = np.dtype(np.float32)
 
+        if self._locked:
+            # if key already exists, check dtype and length are the same
+            if k in self.keys():
+                expected_dtype = self[k].dtype
+                expected_len = len(self[k])
+                if len(v_1d) != expected_len:
+                    raise ValueError(f"Cannot change coordinate length. Expected {expected_len}, got {len(v_1d)}.")
+
+                if v_1d.dtype != expected_dtype:
+                    raise ValueError(f"Cannot change coordinate dtype. Expected {expected_dtype}, got {v_1d.dtype}.")
+
         # Provide default values for index precision if the values are floats
         if v_1d.dtype in [f64, f32]:
             # add entry to the index precision for this dimension if it doesn't exist 
@@ -194,23 +222,22 @@ class Coords(OrderedDict):
                 if len(v_1d) == 1:
                     self.idx_precision[k] = 1e-10
                 else:
-                    self.idx_precision[k] = np.average(np.diff(v_1d))
-
-            super().__setitem__(k, v_1d)
+                    self.idx_precision[k] = np.abs(np.average(np.diff(v_1d)))
 
         elif isinstance(v_1d[0], (datetime.datetime, datetime.date)):
             # cast dates (only day/month/year) to more general datetime objects
             if isinstance(v_1d[0], datetime.date):
                 v_1d = np.array([dt.datetime(year=d.year, month=d.month, day=d.day) for d in v])
 
-            # use index handler for datetime objects
-            self.idx_handlers[k] = datetime_idx_handler
-            super().__setitem__(k, v_1d)
+            if k not in self.keys():
+                # use index handler for datetime objects
+                self.idx_handlers[k] = datetime_idx_handler
 
         else:
             # add to lookup table
             self.idx_label_lut[k] = {vv:i for i,vv in enumerate(v_1d)}
-            super().__setitem__(k, v_1d)
+        
+        super().__setitem__(k, v_1d)
 
     def __str__(self):
         # breaks out each key-value pair into it's own line for easier reading 
@@ -222,7 +249,6 @@ class Coords(OrderedDict):
 
     def __repr__(self):
         return self.__str__()
-
 
 
 class Attrs(OrderedDict):
@@ -630,6 +656,7 @@ class ldarray(np.ndarray):
 
         # the coords of obj have been dropped by array_finalize, start with the coords of the un-indexed object 
         ncoords = dcopy(self.coords)
+        ncoords.unlock()
 
         # At this point, we need to index the dimension dictionary so it matches the obj data,
         # and remove axis that were indexed out completely.
@@ -671,12 +698,14 @@ class ldarray(np.ndarray):
                 return obj.view(np.ndarray)
 
             # if dim and the obj shape match, update the dim member of the indexed obj and return
+            ncoords.lock()
             obj.coords = ncoords
             obj.attrs = dcopy(self.attrs)
             return obj
             
         # if the coords were unable to be indexed, clear the coords and return a unlabeled numpy array.
-        except Exception:
+        except Exception as e:
+            # warnings.warn(f"Coordinates dropped due to exception: {e}", category=UserWarning)
             obj.coords = None
             return obj
 
@@ -1156,7 +1185,15 @@ class ldarray(np.ndarray):
         # add coordinates from vector indices
         for i, k in enumerate(self.coords.keys()):
             if (flat and i in missing_idx) or (not flat and i in vector_idx):
-                data_coords[k] = coords[k] if k in coords.keys() else self.coords[k]
+                # pass coordinates through that were not in the interpolation
+                if k not in coords:
+                    data_coords[k] = self.coords[k]
+                # if the interpolation vector is labeled, pass the labels to the interpolated data coords
+                elif isinstance(coords[k], ldarray):
+                    nk, nv = list(coords[k].coords.items())[0]
+                    data_coords[nk] = nv
+                else:
+                    data_coords[k] = coords[k]
 
         # add the coordinates from the meshgrid
         if len(mg_keys):
