@@ -271,6 +271,22 @@ class TestLdArray(unittest.TestCase):
         data_round_trip = data_flat.interpolate_from_flat(u=u, v=v)
         np.testing.assert_array_almost_equal(data_round_trip, data)
 
+    def test_interpolaton_with_coords(self):
+
+        t = np.linspace(0, 2 * np.pi, 21)
+
+        data = np.array([np.sin(t), np.cos(t)])
+        ld = ldarray(data, coords = dict(a=["sin", "cos"], t=t))
+
+        int_values = ldarray([0, np.pi/2, np.pi], coords=dict(a_int=("a", "b", "c")))
+        ld_int = ld.interpolate(t=int_values)
+
+        # check that interpolation with coordinates does not change the data
+        np.testing.assert_array_almost_equal(ld_int, ld.interpolate(t=[0, np.pi/2, np.pi]))
+        # check interpolated coordinates
+        self.assertEqual(list(ld_int.coords.keys()), ["a", "a_int"])
+        self.assertEqual(tuple(ld_int.coords["a_int"]), ("a", "b", "c"))
+
     def test_save(self):
         
         coords = dict(a=['data1', 'data2'], b=np.arange(0, 20, 0.2))
@@ -343,6 +359,19 @@ class TestLdArray(unittest.TestCase):
         self.assertEqual(ld_sel.attr2, attrs["attr2"])
         np.testing.assert_array_equal(ld_sel.attr3, attrs["attr3"])
 
+    def test_expand(self):
+
+        t = np.linspace(0, 2 * np.pi, 21)
+
+        data = np.array([np.sin(t), np.cos(t)])
+        ld = ldarray(data, coords = dict(a=["sin", "cos"], t=t))
+
+        ld_expand = ld.expand(b = [0, 3], m = 0)
+
+        np.testing.assert_array_almost_equal(ld_expand.sel(b=0).squeeze(), ld)
+        np.testing.assert_array_almost_equal(ld_expand.sel(b=3).squeeze(), ld)
+
+        self.assertEqual(list(ld_expand.coords.keys()), ['a', 't', 'b', 'm'])
 
 if __name__ == '__main__':
     unittest.main()
