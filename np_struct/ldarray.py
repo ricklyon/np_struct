@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 import datetime as dt
 from scipy import ndimage
@@ -418,7 +420,7 @@ class ldarray(np.ndarray):
 
         return obj
 
-    def rename(self, **kwargs):
+    def rename(self, **kwargs) -> ldarray:
         """
         Returns a new object with renamed coordinate keys
         """
@@ -725,7 +727,7 @@ class ldarray(np.ndarray):
             self[idx] = value
         
 
-    def squeeze(self):
+    def squeeze(self) -> ldarray:
         """ Same as numpy.squeeze but also removes the axis labels
         """
         # build full idx key of all the dimensions
@@ -922,7 +924,7 @@ class ldarray(np.ndarray):
             return tuple(np_index)
 
 
-    def expand(self, **kwargs):
+    def expand(self, **kwargs) -> ldarray:
         """
         Add new dimension with coordinates. Data will be broadcasted across the new dimensions.
         """
@@ -990,7 +992,7 @@ class ldarray(np.ndarray):
         precision: int = 6,
         flat: bool = False,
         **coords, 
-    ):
+    ) -> ldarray:
         """
         Interpolate data at the given coordinates. String value coordinates are not interpolated and must 
         be included in the data coordinates. See scipy.ndimage.map_coordinates().
@@ -1210,7 +1212,7 @@ class ldarray(np.ndarray):
         )
 
 
-    def interpolate_from_flat(self, flat: bool = False, **coords):
+    def interpolate_from_flat(self, flat: bool = False, **coords) -> ldarray:
         """
         Interpolate pairwise, flattened dimensions. Two (and only two) interpolation dimensions are supported.
         The pairwise coordinates must be present in the attributes. 
@@ -1309,7 +1311,7 @@ class ldarray(np.ndarray):
         return interp_data
     
     @classmethod
-    def load(cls, filepath: str, **kwargs):
+    def load(cls, filepath: str, **kwargs) -> ldarray:
         """
         Load a ldarray from disk. (.npy)
 
@@ -1348,7 +1350,7 @@ class ldarray(np.ndarray):
         # return data array
         return ldarray(data, coords=coords, attrs=attrs)
     
-    def transpose(self, axes: tuple = None):
+    def transpose(self, axes: tuple = None) -> ldarray:
         """
         Transpose axis by dimension name.
         """
@@ -1390,6 +1392,44 @@ class ldarray(np.ndarray):
         )
 
         return ldarray(super().transpose(order_idx), coords=coords)
+
+
+    def reshape_axis(self, **coords) -> ldarray:
+        """
+        Reshape an axis into multiple dimensions. Keys are existing dimension names to be reshaped,
+        values are dictionaries holding the new coordinates for that dimension.
+
+        Examples
+        --------
+        >>> from np_struct import ldarray
+        >>> import numpy as np
+
+        >>> ld = ldarray(np.arange(4), coords=dict(a=(0, 1, 2, 3)))
+        >>> ld.reshape_axis(a=dict(b=[1, 2], c=[1, 2]))
+        ldarray([[0, 1],
+                [2, 3]])
+        Coordinates: (2, 2)
+        b: [1 2]
+        c: [1 2]
+        """
+
+        new_shape = []
+        new_coords = dict()
+
+        for i, k in enumerate(self.coords.keys()):
+            # retain current shape and coordinates for axis not in the kwargs
+            if k not in coords.keys():
+                new_shape += [self.shape[i]]
+                new_coords[k] = self.coords[k]
+            # update axis with new shape and coordinates
+            else:
+                # new shape of this dimension
+                new_shape += list([len(np.atleast_1d(vv)) for vv in coords[k].values()])
+                new_coords.update(coords[k])
+
+        return ldarray(np.reshape(self, new_shape), coords=new_coords, attrs=self.attrs)
+
+
 
     def plot(
         self,
