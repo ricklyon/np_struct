@@ -727,16 +727,20 @@ class ldarray(np.ndarray):
             self[idx] = value
         
 
-    def squeeze(self) -> ldarray:
+    def squeeze(self, *args) -> ldarray:
         """ Same as numpy.squeeze but also removes the axis labels
         """
         # build full idx key of all the dimensions
         idx = [slice(None) for i in range(len(self.shape))]
 
+        # allow all dimensions to be removed if args is not provided
+        squeeze_dims = tuple(self.coords.keys()) if not len(args) else args
+        squeeze_idx = [list(self.coords.keys()).index(d) for d in squeeze_dims]
+
         for i, s in enumerate(self.shape):
             # if axis length is 1, replace index key with an integer index. numpy will remove 
             # the axis and the __getitem__ routine will remove the indexed out axis label
-            if s <= 1:
+            if s <= 1 and i in squeeze_idx:
                 idx[i] = 0
 
         # call __getitem__ and return
